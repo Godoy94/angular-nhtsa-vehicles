@@ -1,0 +1,274 @@
+<main class="page">
+  <section class="hero">
+    <div>
+      <p class="eyebrow">Automóveis · NHTSA vPIC</p>
+      <h1>Catálogo de marcas e modelos de veículos</h1>
+      <p class="lead">
+        Explore marcas por tipo de veículo, veja os modelos de cada fabricante, compare até três marcas lado a lado e
+        monte sua garagem favorita. Dados públicos da NHTSA (vPIC).
+      </p>
+      <div class="suggestions" aria-label="Marcas populares">
+        <span>Populares:</span>
+        @for (m of popularMakes; track m) {
+          <button type="button" class="chip" (click)="selectPopular(m)">{{ m }}</button>
+        }
+      </div>
+    </div>
+
+    <form class="search card" (submit)="$event.preventDefault()" role="search">
+      <span class="label-like">Tipo de veículo</span>
+      <div class="type-toggles" role="group" aria-label="Tipo de veículo">
+        @for (t of vehicleTypes; track t.value) {
+          <button
+            type="button"
+            class="pill"
+            [class.pill--active]="vehicleType() === t.value"
+            [attr.aria-pressed]="vehicleType() === t.value"
+            (click)="selectType(t.value)"
+          >
+            <span aria-hidden="true">{{ t.icon }}</span> {{ t.label }}
+          </button>
+        }
+      </div>
+      <label for="make-search">Buscar marca</label>
+      <div class="search__row">
+        <input id="make-search" type="search" [formControl]="makeSearch" placeholder="Ex.: toyota, bmw, fiat" autocomplete="off" />
+        @if (makeTerm() || letter()) {
+          <button type="button" class="btn btn--ghost" (click)="clearMakeFilters()">Limpar</button>
+        }
+      </div>
+    </form>
+  </section>
+
+  <section class="stats" aria-label="Resumo">
+    <div class="stat"><span>Marcas ({{ typeLabel(vehicleType()) }})</span><strong>{{ formatNumber(makes().length) }}</strong></div>
+    <div class="stat"><span>Marcas exibidas</span><strong>{{ visibleMakes().length }}</strong></div>
+    <div class="stat"><span>Modelos da marca</span><strong>{{ models().length }}</strong></div>
+    <div class="stat"><span>No comparador</span><strong>{{ compare().length }}<small>/{{ maxCompare }}</small></strong></div>
+    <div class="stat"><span>🏠 Na garagem</span><strong>{{ garage.total() }}</strong></div>
+  </section>
+
+  <div class="layout">
+    <section class="results card" aria-labelledby="makes-title">
+      <div class="results__head">
+        <h2 id="makes-title">Marcas</h2>
+        <span class="muted">{{ visibleMakes().length }} de {{ makes().length }}</span>
+      </div>
+
+      @if (letters().length > 1) {
+        <div class="letters" role="group" aria-label="Filtrar marcas por letra">
+          @for (l of letters(); track l) {
+            <button type="button" class="letter" [class.letter--active]="letter() === l" [attr.aria-pressed]="letter() === l" (click)="selectLetter(l)">
+              {{ l }}
+            </button>
+          }
+        </div>
+      }
+
+      @if (makesLoading()) {
+        <div class="state" role="status">
+          <span class="spinner" aria-hidden="true"></span>
+          <p>Carregando marcas de {{ typeLabel(vehicleType()) | lowercase }}…</p>
+        </div>
+      } @else if (makesError()) {
+        <div class="state state--error" role="alert">
+          <p>{{ makesError() }}</p>
+          <button type="button" class="btn btn--primary" (click)="retryMakes()">Tentar novamente</button>
+        </div>
+      } @else if (makes().length === 0) {
+        <div class="state state--empty"><p>Nenhuma marca encontrada para este tipo de veículo.</p></div>
+      } @else if (visibleMakes().length === 0) {
+        <div class="state state--empty">
+          <p>Nenhuma marca corresponde aos filtros.</p>
+          <button type="button" class="btn btn--ghost" (click)="clearMakeFilters()">Limpar filtros</button>
+        </div>
+      } @else {
+        <ul class="make-grid">
+          @for (m of visibleMakes(); track m.id) {
+            <li class="make" [class.make--active]="selectedMake()?.id === m.id">
+              <button type="button" class="make__main" (click)="selectMake(m)" [attr.aria-pressed]="selectedMake()?.id === m.id">
+                {{ m.name }}
+                @if (garage.isMakeSaved(m.id)) {
+                  <span aria-label="Na garagem">★</span>
+                }
+              </button>
+              <button
+                type="button"
+                class="make__compare"
+                [class.make__compare--on]="inCompare(m)"
+                [disabled]="compareDisabled(m)"
+                [attr.aria-pressed]="inCompare(m)"
+                [attr.aria-label]="(inCompare(m) ? 'Remover ' : 'Comparar ') + m.name"
+                (click)="toggleCompare(m)"
+                title="Adicionar ao comparador"
+              >
+                ⚖
+              </button>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+
+    <aside class="detail card" aria-labelledby="detail-title" aria-live="polite">
+      @if (selectedMake(); as make) {
+        <div class="detail__head">
+          <div>
+            <p class="eyebrow">Fabricante · ID {{ make.id }}</p>
+            <h2 id="detail-title">{{ make.name }}</h2>
+            @if (makeTypes().length) {
+              <span class="badges">
+                @for (t of makeTypes(); track t.id) {
+                  <span class="badge badge--soft">{{ t.name }}</span>
+                }
+              </span>
+            }
+          </div>
+          <div class="detail__actions">
+            <button
+              type="button"
+              class="btn btn--ghost"
+              [class.btn--fav]="garage.isMakeSaved(make.id)"
+              [attr.aria-pressed]="garage.isMakeSaved(make.id)"
+              (click)="toggleMakeGarage(make)"
+            >
+              {{ garage.isMakeSaved(make.id) ? '★ Na garagem' : '☆ Guardar marca' }}
+            </button>
+            <button
+              type="button"
+              class="btn btn--ghost"
+              [disabled]="compareDisabled(make)"
+              [attr.aria-pressed]="inCompare(make)"
+              (click)="toggleCompare(make)"
+            >
+              {{ inCompare(make) ? '⚖ No comparador' : '⚖ Comparar' }}
+            </button>
+          </div>
+        </div>
+
+        <div class="models__head">
+          <h3>Modelos ({{ models().length }})</h3>
+          <label for="model-search" class="sr-only">Filtrar modelos</label>
+          <input id="model-search" type="search" [formControl]="modelSearch" placeholder="Filtrar modelos" autocomplete="off" />
+        </div>
+
+        @if (modelsLoading()) {
+          <div class="state" role="status">
+            <span class="spinner" aria-hidden="true"></span>
+            <p>Carregando modelos de {{ make.name }}…</p>
+          </div>
+        } @else if (modelsError()) {
+          <div class="state state--error" role="alert">
+            <p>{{ modelsError() }}</p>
+            <button type="button" class="btn btn--primary" (click)="retryModels()">Tentar novamente</button>
+          </div>
+        } @else if (models().length === 0) {
+          <div class="state state--empty"><p>Nenhum modelo registrado para {{ make.name }}.</p></div>
+        } @else if (visibleModels().length === 0) {
+          <div class="state state--empty"><p>Nenhum modelo corresponde a “{{ modelTerm() }}”.</p></div>
+        } @else {
+          <ul class="model-grid">
+            @for (model of visibleModels(); track model.id) {
+              <li class="model">
+                <span>{{ model.name }}</span>
+                <button
+                  type="button"
+                  class="model__star"
+                  [class.model__star--on]="garage.isModelSaved(model.id)"
+                  [attr.aria-pressed]="garage.isModelSaved(model.id)"
+                  [attr.aria-label]="(garage.isModelSaved(model.id) ? 'Remover ' : 'Guardar ') + model.name + ' na garagem'"
+                  (click)="toggleModelGarage(model)"
+                >
+                  {{ garage.isModelSaved(model.id) ? '★' : '☆' }}
+                </button>
+              </li>
+            }
+          </ul>
+        }
+      } @else {
+        <div class="state state--empty"><p id="detail-title">Selecione uma marca para ver os modelos.</p></div>
+      }
+    </aside>
+  </div>
+
+  @if (compare().length > 0) {
+    <section class="card compare" aria-labelledby="compare-title">
+      <div class="results__head">
+        <h2 id="compare-title">⚖ Comparador de marcas</h2>
+        <button type="button" class="link" (click)="clearCompare()">Limpar comparador</button>
+      </div>
+      <div class="compare__grid">
+        @for (c of compare(); track c.make.id) {
+          <article class="compare__col">
+            <header>
+              <h3>{{ c.make.name }}</h3>
+              <button type="button" class="side-list__remove" (click)="removeCompare(c.make)" [attr.aria-label]="'Remover ' + c.make.name + ' do comparador'">×</button>
+            </header>
+            @if (c.loading) {
+              <p class="muted" role="status">Carregando…</p>
+            } @else if (c.error) {
+              <p class="field-error" role="alert">{{ c.error }}</p>
+              <button type="button" class="btn btn--ghost" (click)="loadCompare(c.make)">Tentar novamente</button>
+            } @else {
+              <p class="compare__count"><strong>{{ c.models.length }}</strong> modelos</p>
+              <div class="bar" aria-hidden="true"><span [style.width.%]="(c.models.length / compareMax()) * 100"></span></div>
+              <ul class="compare__models">
+                @for (m of c.models.slice(0, 10); track m.id) {
+                  <li>{{ m.name }}</li>
+                }
+              </ul>
+              @if (c.models.length > 10) {
+                <p class="muted">e mais {{ c.models.length - 10 }}…</p>
+              }
+            }
+          </article>
+        }
+      </div>
+      @if (compare().length >= 2) {
+        <p class="compare__summary">
+          @if (compareSummary().largest) {
+            Marca com mais modelos: <strong>{{ compareSummary().largest }}</strong>.
+          }
+          @if (compareSummary().sharedNames.length) {
+            Nomes de modelos em comum: {{ compareSummary().sharedNames.join(', ') }}.
+          } @else {
+            Nenhum nome de modelo em comum entre as marcas comparadas.
+          }
+        </p>
+      } @else {
+        <p class="muted">Adicione outra marca (⚖) para comparar.</p>
+      }
+    </section>
+  }
+
+  <section class="card garage" aria-labelledby="garage-title">
+    <div class="results__head">
+      <h2 id="garage-title">🏠 Minha garagem</h2>
+      @if (garage.total() > 0) {
+        <button type="button" class="link" (click)="garage.clear()">Esvaziar garagem</button>
+      }
+    </div>
+    @if (garage.total() === 0) {
+      <p class="muted">Sua garagem está vazia. Guarde marcas e modelos com a estrela.</p>
+    } @else {
+      <h3>Marcas ({{ garage.makes().length }})</h3>
+      <ul class="children">
+        @for (m of garage.makes(); track m.id) {
+          <li>
+            <button type="button" class="chip chip--fav" (click)="selectGarageMake(m)">★ {{ m.name }}</button>
+            <button type="button" class="favorites__remove" (click)="garage.toggleMake(m)" [attr.aria-label]="'Remover ' + m.name + ' da garagem'">×</button>
+          </li>
+        }
+      </ul>
+      <h3>Modelos ({{ garage.models().length }})</h3>
+      <ul class="children">
+        @for (m of garage.models(); track m.id) {
+          <li>
+            <span class="chip chip--fav">★ {{ m.makeName }} {{ m.name }}</span>
+            <button type="button" class="favorites__remove" (click)="garage.toggleModel(m)" [attr.aria-label]="'Remover ' + m.name + ' da garagem'">×</button>
+          </li>
+        }
+      </ul>
+    }
+  </section>
+</main>

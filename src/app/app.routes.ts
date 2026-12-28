@@ -3,8 +3,8 @@ import { Routes } from '@angular/router';
 export const routes: Routes = [
   {
     path: '',
-    title: 'Brasil DDD — Explorador de códigos de área do Brasil',
-    loadComponent: () => import('./pages/ddd-page/ddd-page').then((m) => m.DddPageComponent),
+    title: 'Catálogo Automotivo — Marcas e modelos de veículos',
+    loadComponent: () => import('./pages/vehicles-page/vehicles-page').then((m) => m.VehiclesPageComponent),
   },
   { path: '**', redirectTo: '' },
 ];
